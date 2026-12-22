@@ -1,0 +1,15 @@
+* text=auto
+*.sh text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.txt text eol=lf
+*.nsi text eol=lf
+*.desktop text eol=lf
+Cargo.lock text eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.rgba binary

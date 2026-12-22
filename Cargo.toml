@@ -1,0 +1,22 @@
+[package]
+name = "control_8k"
+version = "0.3.0"
+edition = "2024"
+description = "App to control the Sync Box 8K in the home network, without cloud or account"
+license = "MIT"
+repository = "https://github.com/WaveboSF/8K_control"
+publish = false
+
+[dependencies]
+dirs = "6"
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+zune-jpeg = "0.5"
+
+[profile.release]
+lto = "thin"
+strip = true

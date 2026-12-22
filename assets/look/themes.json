@@ -1,0 +1,18 @@
+[
+  {"key": "amber",     "de": "Bernstein",   "en": "Amber",      "main": "85551a", "glint": "b5683a", "deep": "100a05", "pattern": "ribbons"},
+  {"key": "ember",     "de": "Glut",        "en": "Ember",      "main": "8a3f1e", "glint": "b0592a", "deep": "0f0503", "pattern": "rays"},
+  {"key": "rose",      "de": "Rosé",        "en": "Rose",       "main": "86485c", "glint": "b38484", "deep": "12090c", "pattern": "silk"},
+  {"key": "amethyst",  "de": "Amethyst",    "en": "Amethyst",   "main": "60458c", "glint": "985478", "deep": "0b0713", "pattern": "strings"},
+  {"key": "sapphire",  "de": "Saphir",      "en": "Sapphire",   "main": "2c5290", "glint": "3a858c", "deep": "050914", "pattern": "ribbons"},
+  {"key": "emerald",   "de": "Smaragd",     "en": "Emerald",    "main": "20664a", "glint": "5c9154", "deep": "040e0a", "pattern": "louvres"},
+  {"key": "platinum",  "de": "Platin",      "en": "Platinum",   "main": "56606b", "glint": "8b959e", "deep": "0a0b0d", "pattern": "trails"},
+  {"key": "onyx",      "de": "Onyx",        "en": "Onyx",       "main": "54555b", "glint": "ad8a4c", "deep": "09090a", "pattern": "rings"},
+  {"key": "dunes",     "de": "Dünen",       "en": "Dunes",      "main": "87543a", "glint": "6a6aa6"},
+  {"key": "meadow",    "de": "Grasland",    "en": "Grassland",  "main": "586427", "glint": "b08a3c"},
+  {"key": "mountains", "de": "Gebirge",     "en": "Mountains",  "main": "66507c", "glint": "b07a78"},
+  {"key": "sea",       "de": "Meer",        "en": "Sea",        "main": "1c6068", "glint": "6aa0a0"},
+  {"key": "milky_way", "de": "Milchstraße", "en": "Milky Way",  "main": "42477a", "glint": "7a68a0"},
+  {"key": "earth",     "de": "Erde",        "en": "Earth",      "main": "345c7c", "glint": "8b8478"},
+  {"key": "nebula",    "de": "Rotnebel",    "en": "Red Nebula", "main": "7c323a", "glint": "a86a50"},
+  {"key": "gold_nebula", "de": "Goldnebel", "en": "Gold Nebula", "main": "6b5c3c", "glint": "6f7fb0"}
+]

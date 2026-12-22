@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=8K_control
+Comment=App to control the Sync Box 8K in your home network
+Comment[de]=App zur Ansteuerung der Sync Box 8K im Heimnetz
+Exec=@BIN@
+Icon=control_8k
+Terminal=false
+Categories=AudioVideo;
+Keywords=8K;Sync;HDMI;light;lamps;TV;
+Keywords[de]=8K;Sync;HDMI;Licht;Lampen;Fernseher;
+StartupWMClass=control_8k
+Actions=Setup;
+
+[Desktop Action Setup]
+Name=Install or remove
+Name[de]=Installieren oder entfernen
+Exec=@BIN@ --setup

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f4360"/><stop offset="1" stop-color="#091426"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb4d6"/><stop offset="1" stop-color="#2b4a6b"/></linearGradient>
+    <radialGradient id="red"><stop offset="0" stop-color="#ff3d6e" stop-opacity=".95"/><stop offset="1" stop-color="#ff3d6e" stop-opacity="0"/></radialGradient>
+    <radialGradient id="amber"><stop offset="0" stop-color="#ffae2b" stop-opacity=".95"/><stop offset="1" stop-color="#ffae2b" stop-opacity="0"/></radialGradient>
+    <radialGradient id="lime"><stop offset="0" stop-color="#b9e04a" stop-opacity=".75"/><stop offset="1" stop-color="#b9e04a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="green"><stop offset="0" stop-color="#2fe08a" stop-opacity=".9"/><stop offset="1" stop-color="#2fe08a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="blue"><stop offset="0" stop-color="#3a8dff" stop-opacity=".95"/><stop offset="1" stop-color="#3a8dff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="feathers" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#39414f"/><stop offset=".45" stop-color="#151922"/><stop offset="1" stop-color="#07090d"/></linearGradient>
+    <linearGradient id="throat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#ffb14d"/></linearGradient>
+    <linearGradient id="upper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd24a"/><stop offset=".55" stop-color="#ff8f1f"/><stop offset="1" stop-color="#ef6a12"/></linearGradient>
+    <linearGradient id="lower" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9430f"/><stop offset="1" stop-color="#a52a10"/></linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d2f5d"/><stop offset=".5" stop-color="#3b3a7c"/><stop offset="1" stop-color="#135c8c"/></linearGradient>
+  </defs>
+  <rect id="tile" x="10" y="10" width="492" height="492" rx="112" fill="url(#night)" stroke="url(#edge)" stroke-width="6"/>
+  <g id="picture">
+    <!-- light of the lamps around the screen -->
+    <circle cx="116" cy="352" r="104" fill="url(#red)"/>
+    <circle cx="396" cy="352" r="104" fill="url(#blue)"/>
+    <circle cx="164" cy="426" r="84" fill="url(#amber)"/>
+    <circle cx="256" cy="440" r="70" fill="url(#lime)"/>
+    <circle cx="348" cy="426" r="84" fill="url(#green)"/>
+    <!-- tail, behind the screen -->
+    <path d="M150 262 L112 372 L160 372 L200 300 Z" fill="#0b0e14"/>
+    <!-- body -->
+    <path d="M214 82 C152 78 112 124 112 184 C112 214 122 232 124 254 C128 304 160 344 214 344 C262 344 290 314 290 268 C290 240 284 224 284 196 L284 140 C276 104 250 84 214 82 Z" fill="url(#feathers)"/>
+    <path d="M132 214 C130 272 154 318 206 330 C178 300 166 262 168 220 Z" fill="#3d4757" opacity=".55"/>
+    <!-- throat and collar -->
+    <path d="M206 158 C186 196 194 246 240 252 C272 254 286 236 286 206 L286 128 C256 112 222 124 206 158 Z" fill="url(#throat)"/>
+    <path d="M202 236 C222 262 262 266 287 240 L288 262 C262 284 220 278 202 236 Z" fill="#c2163f"/>
+    <!-- beak -->
+    <path d="M272 184 C330 182 382 180 430 200 C404 224 330 232 274 214 Z" fill="url(#lower)" stroke="#0b0e14" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M268 108 C330 76 424 92 446 184 C449 200 438 208 428 200 C384 180 328 182 270 186 Z" fill="url(#upper)" stroke="#0b0e14" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M414 126 C434 144 444 166 446 184 C449 200 438 208 428 200 C420 196 412 193 404 191 C416 170 420 148 414 126 Z" fill="#14181f"/>
+    <path d="M288 116 C326 100 368 104 392 122 C360 114 322 116 290 130 Z" fill="#fff6d0" opacity=".75"/>
+    <!-- eye -->
+    <circle cx="238" cy="142" r="23" fill="#25c9d6"/>
+    <circle cx="240" cy="142" r="13" fill="#0b0e14"/>
+    <circle cx="245" cy="137" r="4.500" fill="#ffffff"/>
+    <!-- screen -->
+    <path d="M226 440 H286 L292 462 H220 Z" fill="#05080d"/>
+    <rect x="186" y="458" width="140" height="11" rx="5.500" fill="#05080d"/>
+    <rect x="96" y="334" width="320" height="114" rx="13" fill="#05080d"/>
+    <rect x="103" y="341" width="306" height="100" rx="8" fill="url(#screen)"/>
+    <path d="M111 341 H250 L200 441 H111 A8 8 0 0 1 103 433 V349 A8 8 0 0 1 111 341 Z" fill="#ffffff" opacity=".10"/>
+    <!-- feet -->
+    <path d="M186 326 V348 M202 326 V350 M218 326 V348" stroke="#f0912a" stroke-width="11" stroke-linecap="round"/>
+    <path d="M238 326 V348 M254 326 V350 M270 326 V348" stroke="#f0912a" stroke-width="11" stroke-linecap="round"/>
+  </g>
+</svg>
