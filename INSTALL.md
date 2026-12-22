@@ -48,6 +48,22 @@ Unpack the setup and open **8K_control Setup**. macOS refuses the first time: op
 
 Open the APK on the phone and allow the installation from this source. Remove it like every other app. Android then deletes the settings and the key; the box keeps an old entry in its list.
 
+## iPhone
+
+A feasibility study for people who like to tinker. The file **8K_control-0.3.0-iPhone-unsigned.ipa** is not signed, and an iPhone only opens apps that are. You sign it with your own Apple account.
+
+You need a Mac or a Windows PC, a cable, an Apple account (a free one is enough) and an iPhone with iOS 17.4 or newer. Only iOS 27 is tested, in the simulator.
+
+1. Install a program that signs an IPA with your Apple account and puts it on the iPhone, for example [AltStore Classic](https://faq.altstore.io/altstore-classic) (not AltStore PAL, which cannot do this) or [Sideloadly](https://sideloadly.io). On Windows both also need iTunes from Apple; follow their own guides. They are made by others, and we have not checked them. They ask for your Apple account, so read how they handle it; a second account only for this purpose is a good idea.
+2. Connect the iPhone and install the IPA with that program.
+3. On the iPhone, switch on **Settings → Privacy & Security → Developer Mode**. The entry appears once such a program has connected to the iPhone or tried an installation. The iPhone restarts and asks you to confirm.
+4. If the iPhone does not trust the app, confirm your own account in **Settings → General → VPN & Device Management**.
+5. Open 8K_control and allow access to the local network. If you refused it: **Settings → Privacy & Security → Local Network**.
+
+With a free account, at most three such apps fit on an iPhone, and each stops opening after 7 days until it is signed again. Both programs can do that by themselves while the computer is on and in the same network. With the paid Apple Developer Program a signature lasts up to one year. Signed again with the same account, the app normally keeps its pairing.
+
+- **Remove:** like every other app. iOS then deletes the settings and the key; the box keeps an old entry in its list.
+
 ## Settings and pairing
 
 The setups for Linux, Windows and macOS ask when you remove the app: keep the settings for later, or delete them. If you delete them, the app also signs off from the box. If the box is not reachable at that moment, an old entry stays in its list, but the key to it is deleted.
@@ -68,5 +84,22 @@ Die Programme haben kein gekauftes Zertifikat, deshalb fragen Windows, macOS und
 - **Windows 10 und 11:** Das Setup öffnen. Bei „Der Computer wurde durch Windows geschützt“ auf **Weitere Informationen** und **Trotzdem ausführen** klicken. **Entfernen:** **Einstellungen → Apps → Installierte Apps → 8K_control** (Windows 10: **Apps & Features**).
 - **macOS ab 27** (ältere Versionen sind nicht getestet): Das Setup entpacken und **8K_control Setup** öffnen. Beim ersten Mal lehnt macOS ab: **Systemeinstellungen → Datenschutz & Sicherheit** öffnen und unten **Dennoch öffnen** wählen. Für die installierte App kann macOS noch einmal fragen. Den Zugriff auf das lokale Netzwerk bitte erlauben, sonst erreicht die App die Box nicht. **Entfernen:** **8K_control Setup** noch einmal öffnen und **Entfernen …** wählen.
 - **Android ab 10:** Die APK auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. **Entfernen** wie jede andere App.
+- **iPhone** (Machbarkeitsstudie): siehe [unten](#iphone-auf-deutsch).
 
 Beim Entfernen fragen die Setups für Linux, Windows und macOS, ob auch Einstellungen und Kopplung gelöscht werden sollen. Dann meldet sich die App auch an der Box ab.
+
+### iPhone auf Deutsch
+
+Eine Machbarkeitsstudie für Bastler. Die Datei **8K_control-0.3.0-iPhone-unsigned.ipa** ist nicht signiert, und ein iPhone öffnet nur signierte Apps. Du signierst sie mit deinem eigenen Apple-Konto.
+
+Du brauchst einen Mac oder Windows-PC, ein Kabel, ein Apple-Konto (ein kostenloses genügt) und ein iPhone ab iOS 17.4. Getestet ist nur iOS 27, im Simulator.
+
+1. Ein Programm installieren, das eine IPA mit deinem Apple-Konto signiert und auf das iPhone bringt, zum Beispiel [AltStore Classic](https://faq.altstore.io/altstore-classic) (nicht AltStore PAL, das kann das nicht) oder [Sideloadly](https://sideloadly.io). Unter Windows brauchen beide auch iTunes von Apple; bitte ihren eigenen Anleitungen folgen. Sie sind von anderen und von uns nicht geprüft. Sie fragen nach deinem Apple-Konto, lies also nach, wie sie damit umgehen; ein zweites Konto nur dafür ist eine gute Idee.
+2. Das iPhone anschließen und die IPA mit diesem Programm installieren.
+3. Auf dem iPhone **Einstellungen → Datenschutz & Sicherheit → Entwicklermodus** einschalten. Der Eintrag erscheint, sobald ein solches Programm das iPhone verbunden oder eine Installation versucht hat. Das iPhone startet neu und fragt noch einmal nach.
+4. Vertraut das iPhone der App nicht, unter **Einstellungen → Allgemein → VPN und Geräteverwaltung** das eigene Konto bestätigen.
+5. 8K_control öffnen und den Zugriff auf das lokale Netzwerk erlauben. Wurde er abgelehnt: **Einstellungen → Datenschutz & Sicherheit → Lokales Netzwerk**.
+
+Mit einem kostenlosen Konto passen höchstens drei solche Apps auf ein iPhone, und jede öffnet sich nach 7 Tagen nicht mehr, bis sie neu signiert ist. Beide Programme können das von selbst erledigen, solange der Computer läuft und im selben Netz ist. Mit dem bezahlten Entwicklerprogramm von Apple hält eine Signatur bis zu einem Jahr. Mit demselben Konto neu signiert, behält die App normalerweise ihre Kopplung.
+
+**Entfernen** wie jede andere App. iOS löscht dabei Einstellungen und Schlüssel; in der Liste der Box bleibt ein alter Eintrag.

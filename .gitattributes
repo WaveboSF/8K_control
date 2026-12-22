@@ -13,3 +13,8 @@ Cargo.lock text eol=lf
 *.ico binary
 *.icns binary
 *.rgba binary
+*.swift text eol=lf
+*.pbxproj text eol=lf
+*.plist text eol=lf
+*.strings text eol=lf
+*.glsl text eol=lf

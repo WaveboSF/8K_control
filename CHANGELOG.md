@@ -10,3 +10,4 @@ First public version.
 - 16 calm glass themes: eight patterns, four landscapes, four views into space.
 - German and English.
 - Setups for Linux, Windows and macOS that also remove the app, on request with settings and pairing. Without setup: archives for the same systems. APK for Android 10 and newer.
+- Added on the same day: the iPhone version as a feasibility study, an unsigned IPA that you sign with your own Apple account.
