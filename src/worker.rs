@@ -2,22 +2,31 @@
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 
-use crate::api::{Client, Error, Status, discover, patiently};
+use crate::api::{Client, Error, Status};
+use crate::cinema::Note;
 use crate::config::{self, Config};
+use crate::net::{self, services};
+use crate::rest;
 
 pub enum Cmd {
     /// Change something under `/execution`.
     Set(Value),
+    /// Start the box anew, which also makes it look for its Bridge again.
+    Restart,
     CheckUpdate,
     StartUpdate,
     AutoUpdate(bool),
-    /// Pair with the box at this address; empty means search for it.
-    Pair(String),
-    Cancel,
+    /// The app was paired with a box, and that is kept already. An older pairing is not needed any more.
+    Paired(Config),
+    /// This device has another address now, so the connection from before is dead. `true`: the box has perhaps another one too, so it is
+    /// looked for at once.
+    Anew(bool),
+    /// Only the last: it is looked for at once when it does not answer.
+    AtOnce,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -25,25 +34,43 @@ pub enum Phase {
     #[default]
     Connecting,
     NotPaired,
-    Searching,
-    NotFound,
-    /// Waiting for the button on the front of the box.
-    PressButton,
+    /// It was paired, and the box does not know the app any more.
+    Forgotten,
     Ready,
     Updating,
     Failed(Error),
+}
+
+impl Phase {
+    /// The box itself has said something. Another certificate comes from somebody else.
+    pub fn is_answer(&self) -> bool {
+        matches!(self, Phase::Ready | Phase::Forgotten | Phase::Failed(Error::Busy | Error::Refused(_)))
+    }
 }
 
 #[derive(Default)]
 pub struct Shared {
     pub phase: Phase,
     pub status: Option<Status>,
+    /// When the box said so, by the clock on the wall: the computer may have slept since.
+    pub read: Option<SystemTime>,
+    /// The app rests or has rested, and the status is from before that.
+    pub old: bool,
     /// The last command was refused.
     pub refused: bool,
     /// A search for new firmware has finished since the start.
     pub update_checked: bool,
+    /// The address of the box that is paired.
+    pub host: Option<String>,
+    /// It is silent and was not found at another address either.
+    pub gone: bool,
+    /// The pairing could not be read or kept. The window takes it over.
+    pub note: Option<Note>,
+    /// How often this device has got another address. What was asked before that counts no more.
+    moves: u32,
 }
 
+#[derive(Clone)]
 pub struct Handle {
     tx: Sender<Cmd>,
     shared: Arc<Mutex<Shared>>,
@@ -51,6 +78,17 @@ pub struct Handle {
 
 impl Handle {
     pub fn send(&self, cmd: Cmd) {
+        match cmd {
+            Cmd::Paired(_) => self.shared().phase = Phase::Connecting,
+            Cmd::Anew(_) => {
+                let mut s = self.shared();
+                s.moves += 1;
+                if !matches!(s.phase, Phase::NotPaired | Phase::Updating) {
+                    s.phase = Phase::Connecting;
+                }
+            }
+            _ => {}
+        }
         let _ = self.tx.send(cmd);
     }
 
@@ -62,7 +100,7 @@ impl Handle {
 pub fn start(repaint: impl Fn() + Send + 'static) -> Handle {
     let (tx, rx) = channel();
     let shared = Arc::new(Mutex::new(Shared::default()));
-    let worker = Worker { rx, shared: shared.clone(), repaint: Box::new(repaint), client: None, asking: false, updating: None };
+    let worker = Worker { rx, shared: shared.clone(), repaint: Box::new(repaint), config: None, client: None, updating: None, silent_since: None, at_once: false };
     std::thread::spawn(move || worker.run());
     Handle { tx, shared }
 }
@@ -74,17 +112,23 @@ pub fn demo(status: Status) -> Handle {
 }
 
 const POLL: Duration = Duration::from_secs(2);
+/// How long the box has to be silent before it is looked for at other addresses.
+const ELSEWHERE: Duration = Duration::from_secs(20);
 const UPDATE_LIMIT: Duration = Duration::from_secs(15 * 60);
 
 struct Worker {
     rx: Receiver<Cmd>,
     shared: Arc<Mutex<Shared>>,
     repaint: Box<dyn Fn() + Send>,
-    client: Option<Client>,
-    /// A new pairing has not succeeded. Its result stays in the window until the older pairing works again.
-    asking: bool,
+    /// The pairing in use, and the way to the box with it.
+    config: Option<Config>,
+    client: Option<Arc<Client>>,
     /// Firmware version before a running update, and when it started.
     updating: Option<(String, Instant)>,
+    /// Since when the box does not answer, or since the last look for it elsewhere.
+    silent_since: Option<Instant>,
+    /// It is looked for elsewhere as soon as it does not answer.
+    at_once: bool,
 }
 
 impl Worker {
@@ -98,13 +142,20 @@ impl Worker {
     }
 
     fn run(mut self) {
-        match config::load() {
-            Some(c) => self.client = Some(Client::new(&c.host, Some(c.token), c.cert_sha256)),
-            None => self.phase(Phase::NotPaired),
+        match config::load_or_damaged() {
+            Ok(Some(c)) => self.take(c),
+            Ok(None) => self.phase(Phase::NotPaired),
+            Err(()) => self.change(|s| (s.phase, s.note) = (Phase::NotPaired, Some(Note::Damaged))),
         }
         loop {
-            self.poll();
-            match self.rx.recv_timeout(POLL) {
+            let rests = rest::rests() && self.updating.is_none();
+            if !rests {
+                self.poll();
+            }
+            if self.shared.lock().unwrap().old != rests {
+                self.change(|s| s.old = rests);
+            }
+            match self.rx.recv_timeout(if rests { POLL / 4 } else { POLL }) {
                 Ok(cmd) => self.handle(cmd),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -112,9 +163,55 @@ impl Worker {
         }
     }
 
+    fn take(&mut self, c: Config) {
+        self.client = Some(Arc::new(Client::new(&c.host, Some(c.token.clone()), c.cert_sha256.clone())));
+        self.change(|s| (s.host, s.gone) = (Some(c.host.clone()), false));
+        self.config = Some(c);
+        self.silent_since = None;
+    }
+
+    fn keep(&self, c: &Config) {
+        if let Err(e) = config::save(c) {
+            eprintln!("cannot save the configuration: {e}");
+            self.change(|s| s.note = Some(Note::CannotSave));
+        }
+    }
+
+    /// Another window of the app may have paired in the meantime. Gives whether there is something new to try.
+    fn read_again(&mut self) -> bool {
+        let new = config::load().filter(|c| self.config.as_ref().is_none_or(|old| old.token != c.token || old.host != c.host));
+        new.map(|c| self.take(c)).is_some()
+    }
+
+    /// The router may have given the box another address. The pinned certificate proves that it is the same one, before the token is sent.
+    fn look_elsewhere(&mut self) -> bool {
+        let Some(old) = self.config.clone().filter(|c| c.cert_sha256.is_some() && config::has_box()) else { return false };
+        // Nobody waits for this search: without a network it ends, and the known address is asked again.
+        for s in services(&["_huesync._tcp"], Duration::from_secs(3), Duration::ZERO, false) {
+            let c = Config { host: s.ip.to_string(), ..old.clone() };
+            if c.host != old.host && Client::new(&c.host, Some(c.token.clone()), c.cert_sha256.clone()).status().is_ok() {
+                if self.read_again() {
+                    return true; // another window was faster, and its pairing is not written over
+                }
+                self.keep(&c);
+                self.take(c);
+                return true;
+            }
+        }
+        false
+    }
+
     fn poll(&mut self) {
-        let Some(client) = &self.client else { return };
-        let result = client.status();
+        let Some(client) = self.client.clone() else {
+            if config::has_box() && self.read_again() {
+                self.phase(Phase::Connecting);
+            }
+            return;
+        };
+        let moves = self.shared.lock().unwrap().moves;
+        let Some(result) = net::unless(|| self.shared.lock().unwrap().moves != moves, move || client.status()) else {
+            return; // that was in another network
+        };
         if let Some((old, since)) = &self.updating {
             let done = matches!(&result, Ok(s) if s.device.firmware_version != *old && s.device.action == "none");
             if !done && since.elapsed() < UPDATE_LIMIT {
@@ -122,24 +219,57 @@ impl Worker {
             }
             self.updating = None;
         }
-        self.asking &= result.is_err();
-        let asking = self.asking;
+        let patience = if self.at_once { Duration::ZERO } else { ELSEWHERE };
+        let other_way = match &result {
+            Err(Error::NotPaired | Error::Offline(_) | Error::WrongCertificate) if self.read_again() => true,
+            Err(Error::Offline(_) | Error::WrongCertificate) if self.silent_since.get_or_insert_with(Instant::now).elapsed() >= patience => {
+                (self.silent_since, self.at_once) = (None, false);
+                let found = self.look_elsewhere();
+                self.change(|s| s.gone = !found);
+                found
+            }
+            Err(Error::Offline(_) | Error::WrongCertificate) => false,
+            _ => {
+                (self.silent_since, self.at_once) = (None, false);
+                false
+            }
+        };
+        if other_way {
+            return self.phase(Phase::Connecting);
+        }
         self.change(|s| match result {
             Ok(status) => {
-                s.phase = Phase::Ready;
+                (s.phase, s.gone) = (Phase::Ready, false);
                 s.status = Some(status);
+                s.read = Some(SystemTime::now());
             }
-            Err(_) if asking => {}
-            Err(Error::NotPaired) => s.phase = Phase::NotPaired,
+            Err(Error::NotPaired) => s.phase = Phase::Forgotten,
             Err(e) => s.phase = Phase::Failed(e),
         });
     }
 
     fn handle(&mut self, cmd: Cmd) {
         let result = match (cmd, &self.client) {
-            (Cmd::Pair(host), _) => return self.pair(host),
-            (Cmd::Cancel, _) | (_, None) => return,
+            (Cmd::Paired(config), _) => {
+                self.take(config);
+                return self.phase(Phase::Connecting);
+            }
+            (_, None) => return,
+            (Cmd::AtOnce, _) => return self.at_once = true,
+            (Cmd::Anew(away), _) => {
+                if let Some(c) = &self.config {
+                    self.client = Some(Arc::new(Client::new(&c.host, Some(c.token.clone()), c.cert_sha256.clone())));
+                }
+                (self.silent_since, self.at_once) = (None, away);
+                return self.change(|s| {
+                    s.gone = false;
+                    if s.phase != Phase::Updating {
+                        s.phase = Phase::Connecting;
+                    }
+                });
+            }
             (Cmd::Set(body), Some(c)) => c.put("/execution", &body),
+            (Cmd::Restart, Some(c)) => c.put("/device", &json!({"action": "doSoftwareRestart"})),
             (Cmd::AutoUpdate(on), Some(c)) => c.put("/device", &json!({"update": {"autoUpdateEnabled": on}})),
             (Cmd::CheckUpdate, Some(c)) => {
                 let r = c.put("/device", &json!({"action": "checkForFirmwareUpdates"}));
@@ -168,64 +298,11 @@ impl Worker {
         };
         self.change(|s| s.refused = result.is_err());
     }
-
-    /// An older pairing stays in use until the new one is complete.
-    fn pair(&mut self, host: String) {
-        self.asking = true;
-        self.phase(Phase::Searching);
-        let host = if host.is_empty() {
-            match discover() {
-                Some(h) => h,
-                None => return self.phase(Phase::NotFound),
-            }
-        } else {
-            host
-        };
-        let client = Client::new(&host, None, None);
-        if !patiently(|| client.device()).is_ok_and(|d| d.device_type.starts_with("HSB")) {
-            return self.phase(Phase::NotFound);
-        }
-        self.phase(Phase::PressButton);
-        let end = Instant::now() + Duration::from_secs(120);
-        while Instant::now() < end {
-            match client.register() {
-                Ok(Some(r)) => {
-                    let config = Config { host, token: r.token, cert_sha256: client.certificate(), registration: r.id };
-                    if let Err(e) = config::save(&config) {
-                        eprintln!("cannot save the configuration: {e}");
-                    }
-                    self.client = Some(Client::new(&config.host, Some(config.token), config.cert_sha256));
-                    self.asking = false;
-                    return self.phase(Phase::Connecting);
-                }
-                Ok(None) => {}
-                Err(e) => return self.phase(Phase::Failed(e)),
-            }
-            match self.rx.recv_timeout(Duration::from_secs(1)) {
-                Ok(Cmd::Cancel) => break,
-                Err(RecvTimeoutError::Disconnected) => return,
-                _ => {}
-            }
-        }
-        self.phase(Phase::NotPaired);
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_failed_new_pairing_keeps_the_old_one() {
-        let (_tx, rx) = channel();
-        let nobody = "127.0.0.1:9";
-        let client = Some(Client::new(nobody, Some("token".into()), None));
-        let mut worker = Worker { rx, shared: Default::default(), repaint: Box::new(|| ()), client, asking: false, updating: None };
-        worker.pair(nobody.into());
-        worker.poll();
-        assert!(worker.client.is_some(), "it is asked again, so the app goes on when the box is back");
-        assert_eq!(worker.shared.lock().unwrap().phase, Phase::NotFound);
-    }
 
     /// Not together with the other tests, because it takes the config folder of this process.
     #[test]
@@ -234,8 +311,12 @@ mod tests {
         let Ok(host) = std::env::var("CONTROL_8K_MOCK") else { return };
         let (_tx, rx) = channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
-        let mut worker = Worker { rx, shared, repaint: Box::new(|| ()), client: None, asking: false, updating: None };
-        worker.pair(host.clone());
+        let mut worker = Worker { rx, shared, repaint: Box::new(|| ()), config: None, client: None, updating: None, silent_since: None, at_once: false };
+        let client = Client::new(&host, None, None);
+        let made = (0..50).find_map(|_| client.register().unwrap().or_else(|| { std::thread::sleep(Duration::from_millis(200)); None })).expect("the button was pressed");
+        let new = Config { host: host.clone(), token: made.token, cert_sha256: client.certificate(), registration: made.id };
+        config::save(&new).unwrap();
+        worker.handle(Cmd::Paired(new));
         let c = config::load().expect("paired");
         assert_eq!((c.host, c.token.as_str(), c.registration.as_deref()), (host, "tok42", Some("42")));
         assert!(c.cert_sha256.is_some_and(|c| c.len() == 64));

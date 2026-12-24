@@ -14,6 +14,24 @@ pub const NOTICE: &str = concat!(include_str!("../LICENSE"), "\n", include_str!(
 /// How long the system may keep the user busy with the question whether the app may use the network: Linux does not ask.
 pub const PERMISSION: Duration = Duration::ZERO;
 
+/// A phone or a tablet: the pages fill its screen, and it can be led to its Wi-Fi networks.
+pub const PHONE: bool = false;
+
+pub fn wifi() {}
+
+/// Only a phone lets its display be changed by the app.
+pub fn light() -> f32 {
+    #[cfg(test)]
+    return crate::display::tests::PHONE.with(|p| p.get());
+    #[cfg(not(test))]
+    0.25
+}
+
+pub fn set_light(_light: Option<f32>) {
+    #[cfg(test)]
+    crate::display::tests::GIVEN.with(|g| g.set(_light));
+}
+
 pub fn language() -> String {
     ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|v| env::var(v).ok()).find(|v| !v.is_empty()).unwrap_or_default()
 }

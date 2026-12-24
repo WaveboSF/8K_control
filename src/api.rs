@@ -1,30 +1,16 @@
 //! Client for the Sync Box's local HTTPS API (`https://<box>/api/v1`).
 
 use std::collections::BTreeMap;
-use std::net::UdpSocket;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{CryptoProvider, ring as provider, verify_tls12_signature, verify_tls13_signature};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::platform;
+pub use crate::net::{Error, patiently};
+use crate::bridge::AreaName;
+use crate::net::Https;
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Error {
-    /// The box did not answer.
-    Offline(String),
-    /// The token is unknown to the box.
-    NotPaired,
-    /// Another certificate than the one seen while pairing.
-    WrongCertificate,
-    /// The box refused the request.
-    Refused(String),
-}
+/// How box and Bridge list this app, next to its name.
+pub const HERE: &str = if cfg!(target_os = "android") { "Phone" } else { "PC" };
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -58,6 +44,10 @@ pub struct Update {
 #[serde(default, rename_all = "camelCase")]
 pub struct Hue {
     pub connection_state: String,
+    /// `standalone` when the box works without a Bridge.
+    pub operating_mode: String,
+    /// The number of the Bridge that the box uses.
+    pub bridge_unique_id: String,
     pub group_id: String,
     pub groups: BTreeMap<String, Group>,
 }
@@ -106,6 +96,10 @@ pub struct Port {
 }
 
 impl Status {
+    pub fn area_name(&self) -> AreaName {
+        AreaName { bridge: self.hue.bridge_unique_id.clone(), id: self.hue.group_id.clone(), name: self.area().map(|a| a.name.clone()).unwrap_or_default() }
+    }
+
     /// The sync mode in use, or the one that starts when sync is switched on.
     pub fn sync_mode(&self) -> &str {
         match self.execution.mode.as_str() {
@@ -143,104 +137,23 @@ impl Status {
     }
 }
 
-/// Pins the box's certificate: it is issued by a private root of the maker and names the
-/// box by serial number, so the usual host name check cannot work.
-#[derive(Debug)]
-struct Pin {
-    expected: Option<String>,
-    seen: Arc<Mutex<Option<String>>>,
-    crypto: Arc<CryptoProvider>,
-}
-
-impl ServerCertVerifier for Pin {
-    fn verify_server_cert(
-        &self, cert: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime,
-    ) -> Result<ServerCertVerified, rustls::Error> {
-        let digest = ring::digest::digest(&ring::digest::SHA256, cert);
-        let hex: String = digest.as_ref().iter().map(|b| format!("{b:02x}")).collect();
-        let ok = self.expected.as_ref().is_none_or(|e| *e == hex);
-        *self.seen.lock().unwrap() = Some(hex);
-        if ok {
-            Ok(ServerCertVerified::assertion())
-        } else {
-            Err(rustls::Error::InvalidCertificate(rustls::CertificateError::ApplicationVerificationFailure))
-        }
-    }
-
-    fn verify_tls12_signature(
-        &self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(m, c, d, &self.crypto.signature_verification_algorithms)
-    }
-
-    fn verify_tls13_signature(
-        &self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(m, c, d, &self.crypto.signature_verification_algorithms)
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.crypto.signature_verification_algorithms.supported_schemes()
-    }
-}
-
 pub struct Client {
-    agent: ureq::Agent,
-    host: String,
+    https: Https,
     token: Option<String>,
-    expected: Option<String>,
-    seen: Arc<Mutex<Option<String>>>,
 }
 
 impl Client {
     /// `cert` is the pinned SHA-256 fingerprint; `None` accepts the first one seen.
     pub fn new(host: &str, token: Option<String>, cert: Option<String>) -> Self {
-        // rustls deprecates ring for lacking post-quantum key exchange; the box offers none anyway.
-        #[allow(deprecated)]
-        let crypto = Arc::new(provider::default_provider());
-        let seen = Arc::new(Mutex::new(None));
-        let pin = Pin { expected: cert.clone(), seen: seen.clone(), crypto: crypto.clone() };
-        let tls = rustls::ClientConfig::builder_with_provider(crypto)
-            .with_safe_default_protocol_versions()
-            .expect("ring supports the default TLS versions")
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(pin))
-            .with_no_client_auth();
-        // The agent keeps the connection open: each new handshake costs the box about 2.5 s.
-        let agent = ureq::AgentBuilder::new()
-            .tls_config(Arc::new(tls))
-            .timeout_connect(Duration::from_secs(5))
-            .timeout(Duration::from_secs(10))
-            .redirects(0)
-            .build();
-        Self { agent, host: host.to_owned(), token, expected: cert, seen }
+        Self { https: Https::new(host, cert), token: token.map(|t| format!("Bearer {t}")) }
     }
 
     pub fn certificate(&self) -> Option<String> {
-        self.seen.lock().unwrap().clone()
+        self.https.certificate()
     }
 
     fn call(&self, method: &str, path: &str, body: Option<&Value>) -> Result<String, Error> {
-        let mut req = self.agent.request(method, &format!("https://{}/api/v1{path}", self.host));
-        if let Some(t) = &self.token {
-            req = req.set("Authorization", &format!("Bearer {t}"));
-        }
-        let answer = match body {
-            Some(b) => req.set("Content-Type", "application/json").send_string(&b.to_string()),
-            None => req.call(),
-        };
-        match answer {
-            Ok(r) => r.into_string().map_err(|e| Error::Offline(e.to_string())),
-            Err(ureq::Error::Status(401, _)) => Err(Error::NotPaired),
-            Err(ureq::Error::Status(_, r)) => Err(Error::Refused(r.into_string().unwrap_or_default())),
-            Err(ureq::Error::Transport(t)) => {
-                if self.expected.is_some() && self.certificate().is_some_and(|s| Some(s) != self.expected) {
-                    Err(Error::WrongCertificate)
-                } else {
-                    Err(Error::Offline(t.to_string()))
-                }
-            }
-        }
+        self.https.call(method, &format!("/api/v1{path}"), self.token.as_deref().map(|t| ("Authorization", t)), body)
     }
 
     pub fn status(&self) -> Result<Status, Error> {
@@ -258,7 +171,7 @@ impl Client {
 
     /// `Ok(None)` until the button on the front of the box has been held.
     pub fn register(&self) -> Result<Option<Registration>, Error> {
-        let body = json!({"appName": "8K_control", "instanceName": "PC"});
+        let body = json!({"appName": "8K_control", "instanceName": HERE});
         match self.call("POST", "/registrations", Some(&body)) {
             Ok(text) => Ok(registration(&text)),
             Err(Error::Refused(text)) if serde_json::from_str::<Value>(&text).is_ok_and(|v| v["code"] == 16) => Ok(None),
@@ -290,49 +203,6 @@ fn registration(answer: &str) -> Option<Registration> {
     // It becomes part of an address.
     let id = id.filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
     Some(Registration { id, token: v["accessToken"].as_str()?.to_owned() })
-}
-
-fn mdns_query() -> Vec<u8> {
-    let mut q = vec![0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
-    for part in ["_huesync", "_tcp", "local"] {
-        q.push(part.len() as u8);
-        q.extend_from_slice(part.as_bytes());
-    }
-    q.extend_from_slice(&[0, 0, 12, 0, 1]); // PTR, IN
-    q
-}
-
-/// Repeats a request while the box is silent, as long as the system may still be asking the user whether the app may use the network.
-pub fn patiently<T>(request: impl Fn() -> Result<T, Error>) -> Result<T, Error> {
-    let end = Instant::now() + platform::PERMISSION;
-    loop {
-        match request() {
-            Err(Error::Offline(_)) if Instant::now() < end => std::thread::sleep(Duration::from_secs(1)),
-            other => return other,
-        }
-    }
-}
-
-/// Looks for a Sync Box on the local network for up to four seconds, or longer while the system refuses to send.
-pub fn discover() -> Option<String> {
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-    socket.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
-    let start = Instant::now();
-    let mut limit = Duration::from_secs(4);
-    let mut buf = [0; 2048];
-    while start.elapsed() < limit {
-        if socket.send_to(&mdns_query(), "224.0.0.251:5353").is_err() {
-            limit = limit.max(platform::PERMISSION);
-            std::thread::sleep(Duration::from_secs(1));
-            continue;
-        }
-        if let Ok((n, from)) = socket.recv_from(&mut buf)
-            && buf[..n].windows(8).any(|w| w == b"_huesync")
-        {
-            return Some(from.ip().to_string());
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -376,7 +246,7 @@ mod tests {
 
     /// Writes the brightness that is already set, so nothing changes in the room.
     #[test]
-    #[ignore = "needs the paired Sync Box: cargo test -- --ignored"]
+    #[ignore = "needs the paired Sync Box: XDG_CONFIG_HOME=~/.config cargo test real_box -- --ignored"]
     fn real_box_accepts_a_change() {
         let c = crate::config::load().expect("paired");
         let client = Client::new(&c.host, Some(c.token), c.cert_sha256);
@@ -384,13 +254,5 @@ mod tests {
         client.put("/execution", &json!({"brightness": before})).unwrap();
         assert_eq!(client.status().unwrap().execution.brightness, before);
         assert!(matches!(client.put("/execution", &json!({"mode": "nonsense"})), Err(Error::Refused(_))));
-    }
-
-    #[test]
-    fn mdns_question_is_well_formed() {
-        let q = mdns_query();
-        assert_eq!(q[12], 8);
-        assert_eq!(&q[13..21], b"_huesync");
-        assert_eq!(&q[q.len() - 5..], &[0, 0, 12, 0, 1]);
     }
 }
